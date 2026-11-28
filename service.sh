@@ -80,6 +80,33 @@ done
 # Append our apps to whatever the vendor already published instead of
 # replacing it. The HAL property is capped at 92 characters.
 base=$(getprop vendor.camera.aux.packagelist)
+
+# OriginOS 17.2.13.3 publishes a longer list (AlphaCamera plus test apps that
+# are not installed), which leaves no room for ours. Drop vendor entries that
+# are not installed, then the ones named in DROPPABLE, until everything fits.
+DROPPABLE="com.vivo.alphacamera"
+installed() { grep -q "^$1 " /data/system/packages.list 2>/dev/null; }
+fits() {
+    list=$base
+    for app in $PACKAGES; do
+        case ",$list," in *",$app,"*) ;; *) list=${list:+$list,}$app ;; esac
+    done
+    [ ${#list} -le $PROP_LIMIT ]
+}
+drop() {
+    kept=
+    for entry in $(echo "$base" | tr ',' ' '); do
+        if [ "$entry" = "$1" ] || { [ "$1" = "--uninstalled" ] && ! installed "$entry"; }; then
+            log "dropping $entry from the vendor package list"
+        else
+            kept=${kept:+$kept,}$entry
+        fi
+    done
+    base=$kept
+}
+fits || drop --uninstalled
+for victim in $DROPPABLE; do fits || drop "$victim"; done
+
 for pkg in $PACKAGES; do
     case ",$base," in
         *",$pkg,"*) ;;
